@@ -26,7 +26,8 @@ load("Data/atus.rda")
 demographics <- c("male - no children", "female - no children", "total - no children",
                   "male - with children", "female - with children", "total - with children")
 
-dir.create("RegressionTables/")
+reg_table_path <- "RegressionTables/"
+dir.create(reg_table_path)
 
 ## Generate regression/variance/corr tables given demographic subset
 generate_tables_by_demographics <- function(demographic) {
@@ -42,9 +43,6 @@ generate_tables_by_demographics <- function(demographic) {
   
   ## generate subdat based on the above list
   subdat   <- atus_by_demographics[[demographic]]
-  
-  ## Subset Data to an example population group [no children for ease now]
-  #subdat     <- filter(atus, sex == "female" & n_child == 0)
   
   ## Remove childcare category for demographics without children
   if (grepl("no children", demographic)) {
@@ -65,7 +63,7 @@ generate_tables_by_demographics <- function(demographic) {
         summarize(hours = sum(hours)) |>
         left_join( filter(subdat, category == categories[1]) |> select(-hours), by = "hhid" )
     } else { filter(subdat, category == ctg) }
-    fit   <- glm(hours ~ age + I(age^2) + married + status, data = dt, weights = dt$weight, family = quasipoisson("log"))
+    fit   <- glm(hours ~ age + I(age^2) + married + work_and_studies_hours + has_pet + homeowner, data = dt, weights = dt$weight, family = quasipoisson("log"))
     
     ## Extract Tweedie variance parameters - phi and p [Var(Hours|mu) = phi * mu^p]
     ##    just using the variance of individual residuals is too noisy
@@ -91,7 +89,7 @@ generate_tables_by_demographics <- function(demographic) {
     fitK, 
     stars = TRUE, 
     fmt=5, 
-    output=paste0("RegressionTables/", demographic, " A regression", ".docx"), 
+    output=paste0(reg_table_path, demographic, " A regression", ".docx"), 
     title = paste("Demographics:" , demographic), overwrite = T)
   
   ## Extract Coefficients           [to be included in paper]
@@ -107,7 +105,7 @@ generate_tables_by_demographics <- function(demographic) {
   
   ## variance table
   tt(Vars, caption = paste0("Variance parameter estimates for ", demographic)) |> 
-    save_tt(paste0("RegressionTables/", demographic, " B variance", ".docx"), overwrite = T)
+    save_tt(paste0(reg_table_path, demographic, " B variance", ".docx"), overwrite = T)
   
   ## Extract Pearson-residual correlation matrix (categories only; align by hhid)  [to be included in paper]
   ord <- fitK[[categories[1]]]$hid
@@ -117,14 +115,22 @@ generate_tables_by_demographics <- function(demographic) {
   
   ## correlation table
   tt(as.data.frame(Rcorr), caption = paste0("Pearson-residual correlation matrix for ", demographic)) |>
-    save_tt(paste0("RegressionTables/", demographic, " C correlation", ".docx"), overwrite = T)
+    save_tt(paste0(reg_table_path, demographic, " C correlation", ".docx"), overwrite = T)
   
 }
 
 ## apply above function to all demographics categories
 sapply(demographics, generate_tables_by_demographics)
 
-## =============================================================================
+output_file <- paste0(reg_table_path, "combined_output.docx")
+
+doc_files <- list.files(path = reg_table_path, pattern = "^[^~].*\\.docx$", full.names = TRUE)
+doc_files <- sort(doc_files)
+doc_files <- normalizePath(doc_files[doc_files != output_file], winslash = "/", mustWork = FALSE)
+
+system2("pandoc", args = c(shQuote(doc_files), "-o", output_file))
+
+# =============================================================================
 ## RELIABILITY TEST
 ## =============================================================================
 
