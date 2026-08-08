@@ -128,6 +128,7 @@ doc_files <- list.files(path = reg_table_path, pattern = "^[^~].*\\.docx$", full
 doc_files <- sort(doc_files)
 doc_files <- normalizePath(doc_files[doc_files != output_file], winslash = "/", mustWork = FALSE)
 
+## concatenate the documents into a combined_output
 system2("pandoc", args = c(shQuote(doc_files), "-o", output_file))
 
 # =============================================================================

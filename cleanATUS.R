@@ -104,7 +104,6 @@ cps |>
     hhid = TUCASEID,
     homeowner = ifelse(HETENURE == 1, 1, 0) ) -> home_ownership
 
-
 ## Clean RESPONDENT
 personal <- respondent |>
   transmute(
@@ -157,6 +156,7 @@ atus$n_other <- ifelse (atus$n_other < 0, 0, atus$n_other)
 atus$active  <- as.numeric(atus$status %in% c("full-time", "part-time", "unemployed"))
 atus$married <- as.numeric(atus$married)
 
+## pivot the Work and Studies row into a columm for regression
 atus %>%
   group_by(hhid) %>%
   mutate(
