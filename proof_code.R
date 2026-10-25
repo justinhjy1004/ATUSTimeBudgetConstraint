@@ -13,6 +13,10 @@ pacman::p_load(
   pandoc
 )
 
+## TODO: decimal places
+## TODO: flextable
+## TODO: Look into weights in ATUS. Look into days. Look into 
+
 ## Load ATUS Data
 ## load("/Users/chris/Dropbox/Chris/Forensic Economics/data/ATUS 2003-2024/atus.rda")
 setwd("/home/rstudio/atus")
@@ -28,6 +32,27 @@ demographics <- c("male - no children", "female - no children", "total - no chil
 
 reg_table_path <- "RegressionTables/"
 dir.create(reg_table_path)
+
+regression_spec <- function(dt){
+  
+  fit   <- glm(hours ~ age + I(age^2) + married + work_and_studies_hours + has_pet + homeowner, data = dt, weights = dt$weight, family = quasipoisson("log"))
+  
+  ## Extract Tweedie variance parameters - phi and p [Var(Hours|mu) = phi * mu^p]
+  ## just using the variance of individual residuals is too noisy
+  ## so cut them into groups and estimate the mean across groups
+  mu      <- fitted(fit)
+  g       <- cut( rank(mu, ties.method = "first"), breaks = quantile(rank(mu), probs = seq(0,1, length.out = 101)), include.lowest = TRUE)
+  mb      <- tapply(mu, g, mean)
+  vb      <- tapply((dt$hours - mu)^2, g, mean)
+  ok      <- is.finite(mb) & is.finite(vb) & vb > 0 & mb > 0
+  vfit    <- lm(log(vb[ok]) ~ log(mb[ok]))
+  fit$p   <- unname(coef(vfit)[2])
+  fit$phi <- exp(unname(coef(vfit)[1]))
+  fit$hid <- dt$hhid                                     # to align correlation matrix with rows
+  fit$pr  <- (dt$hours - mu) / sqrt(fit$phi * mu^fit$p)
+  
+  return(fit)
+}
 
 ## Generate regression/variance/corr tables given demographic subset
 generate_tables_by_demographics <- function(demographic) {
@@ -56,32 +81,19 @@ generate_tables_by_demographics <- function(demographic) {
   cats <- setdiff(categories, "Total")
   
   ## Perform Regressions across different categories
-  fitK <- lapply(categories, function(ctg){
+  fitK <- lapply(categories, function(ctg) {
+    ## filter out the different time use categories
     dt <- if (ctg == "Total"){
       subdat |>
         group_by(hhid) |>
         summarize(hours = sum(hours)) |>
         left_join( filter(subdat, category == categories[1]) |> select(-hours), by = "hhid" )
     } else { filter(subdat, category == ctg) }
-    fit   <- glm(hours ~ age + I(age^2) + married + work_and_studies_hours + has_pet + homeowner, data = dt, weights = dt$weight, family = quasipoisson("log"))
     
-    ## Extract Tweedie variance parameters - phi and p [Var(Hours|mu) = phi * mu^p]
-    ##    just using the variance of individual residuals is too noisy
-    ##    so cut them into groups and estimate the mean across groups
-    mu      <- fitted(fit)
-    g       <- cut( rank(mu, ties.method = "first"), breaks = quantile(rank(mu), probs = seq(0,1, length.out = 21)), include.lowest = TRUE)
-    mb      <- tapply(mu, g, mean)
-    vb      <- tapply((dt$hours - mu)^2, g, mean)
-    ok      <- is.finite(mb) & is.finite(vb) & vb > 0 & mb > 0
-    vfit    <- lm(log(vb[ok]) ~ log(mb[ok]))
-    fit$p   <- unname(coef(vfit)[2])
-    #fit$p   <- min(max(unname(coef(vfit)[2]), 1.05), 1.95)    # clamp to keep inside Poisson-gamma range of (1,2)
-    fit$phi <- exp(unname(coef(vfit)[1]))
-    fit$hid <- dt$hhid                                     # to align correlation matrix with rows
-    fit$pr  <- (dt$hours - mu) / sqrt(fit$phi * mu^fit$p)
+    return(dt)
     
-    return(fit)
-  }) |>
+    }) |> 
+    lapply(regression_spec) |>
     setNames(categories)
   
   ## save into docx table
@@ -117,10 +129,14 @@ generate_tables_by_demographics <- function(demographic) {
   tt(as.data.frame(Rcorr), caption = paste0("Pearson-residual correlation matrix for ", demographic)) |>
     save_tt(paste0(reg_table_path, demographic, " C correlation", ".docx"), overwrite = T)
   
+  return(fitK)
+  
 }
 
 ## apply above function to all demographics categories
-sapply(demographics, generate_tables_by_demographics)
+fitRegression <- sapply(demographics, generate_tables_by_demographics)
+
+saveRDS(fitRegression, file = "Regression/qp_regressions.rds")
 
 output_file <- paste0(reg_table_path, "combined_output.docx")
 

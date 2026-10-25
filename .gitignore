@@ -1,6 +1,7 @@
 Data/
 DataDictionary/
 RegressionTables/
+Regression/
 
 # History files
 .Rhistory
