@@ -17,21 +17,29 @@ path <- "Data/"
 rosters    <- read.csv(paste0(path, "Roster/atusrost_0324.dat"), header=TRUE)
 respondent <- read.csv(paste0(path, "Respondent/atusresp_0324.dat"), header=TRUE)
 activities <- read.csv(paste0(path, "Activity/atusact_0324.dat"), header=TRUE)
-cps        <- read_csv(paste0(path, "CPS/atuscps_0324.dat"), col_select = c("TUCASEID", "HETENURE")) |> unique()
+cps <- read_csv(
+  paste0(path, "CPS/atuscps_0324.dat"),
+  col_select = c("TUCASEID", "TULINENO", "HETENURE", "PEMLR", "PEIO1COW", "PEIO1OCD", "PEIO1ICD", "PEHRUSL1", "PRERNWA")
+)
 
 ## Clean ROSTER [info about each individual]
 rosters <- rosters |>
-  transmute(hhid = TUCASEID, id = TULINENO, age = TEAGE,
-            sex = ifelse(TESEX == 1, "male", "female"),
-            relation = case_when(
-              TERRP  < 22 ~ "parent",
-              TERRP  < 24 ~ "child",
-              TERRP == 24 ~ "grandparent",
-              TERRP  < 27 ~ "relative",
-              TERRP == 27 ~ "child",
-              TERRP == 40 ~ "child",
-              .default = "other"
-            ))
+  transmute(
+    hhid  = TUCASEID,
+    id    = TULINENO,
+    terrp = TERRP,
+    age   = TEAGE,
+    sex   = ifelse(TESEX == 1, "male", "female"),
+    relation = case_when(
+      TERRP  < 22 ~ "parent",
+      TERRP  < 24 ~ "child",
+      TERRP == 24 ~ "grandparent",
+      TERRP  < 27 ~ "relative",
+      TERRP == 27 ~ "child",
+      TERRP == 40 ~ "child",
+      .default = "other"
+    )
+  )
 
 ## Obtain Household Characteristics
 hhs <- rosters |>
@@ -99,12 +107,14 @@ has_pets <- activities |>
   mutate(has_pet = ifelse(has_pet > 0, 1, 0))
 
 ## Homeownership indicator
-cps |>
-  transmute( 
+home_ownership <- cps |>
+  distinct(TUCASEID, HETENURE) |>
+  transmute(
     hhid = TUCASEID,
-    homeowner = ifelse(HETENURE == 1, 1, 0) ) -> home_ownership
+    homeowner = ifelse(HETENURE == 1, 1, 0)
+  )
 
-## Clean RESPONDENT
+## Clean RESPONDENT (Updated to include spouse diary-day employment)
 personal <- respondent |>
   transmute(
     hhid = TUCASEID,
@@ -118,7 +128,20 @@ personal <- respondent |>
     part_time   = ifelse(employed, TRDPFTPT == 2, 0),
     hours       = ifelse(employed, TEERNHRO, 0),
     hours       = ifelse(hours < 0 | !part_time, 40, hours),
-    weight      = ifelse(year == 2020, TU20FWGT, TUFNWGTP)
+    weight      = ifelse(year == 2020, TU20FWGT, TUFNWGTP),
+    # Spousal employment on ATUS diary day
+    spouse_employed = case_when(
+      TESPEMPNOT == 1 ~ 1,
+      TESPEMPNOT == 2 ~ 0,
+      .default = NA_real_
+    ),
+    spouse_status = case_when(
+      TESPEMPNOT == 1 & TRSPFTPT == 2 ~ "part-time",
+      TESPEMPNOT == 1 ~ "full-time",
+      TESPEMPNOT == 2 ~ "not employed",
+      .default = NA_character_
+    ),
+    spouse_hours = ifelse(TESPUHRS > 0, TESPUHRS, NA)
   ) |>
   transmute(
     hhid, id, year, weight, in_school,
@@ -129,9 +152,14 @@ personal <- respondent |>
       disabled ~ "disabled",
       retired  ~ "retired",
       .default = "not active"
-    )
+    ),
+    spouse_employed,
+    spouse_status,
+    spouse_hours
   )
 
+## Selecting the person with first first ID that 
+## participates in ATUS
 characteristics <- filter(rosters, id == 1) |>
   select(hhid, age, sex)
 
@@ -147,10 +175,7 @@ atus <- activities |>
   left_join(has_pets, by="hhid") |>
   left_join(home_ownership, by="hhid")
 
-atus$status <- factor(
-  atus$status,
-  levels = c("not active", "unemployed", "part-time", "full-time", "disabled", "retired")
-)
+atus$spouse_status <- ifelse(is.na(atus$spouse_status), "no spouse", atus$spouse_status)
 
 atus$n_other <- ifelse (atus$n_other < 0, 0, atus$n_other)
 atus$active  <- as.numeric(atus$status %in% c("full-time", "part-time", "unemployed"))
