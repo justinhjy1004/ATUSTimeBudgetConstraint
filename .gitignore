@@ -2,6 +2,7 @@ Data/
 DataDictionary/
 RegressionTables/
 Regression/
+SummaryStats/
 
 # History files
 .Rhistory

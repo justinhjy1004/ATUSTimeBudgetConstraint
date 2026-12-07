@@ -1,23 +1,19 @@
 ## ================================================
-## Estimation of Parameters and Regression Tables
+## Estimation of Parameters
+## Saves the fitted models to Regression/qp_regressions.rds;
+## the LaTeX tables are built from it by 01b_regression_tables_tex.R
 ## ================================================
 
 ## Load Libraries
 
 if (!require("pacman")) install.packages("pacman")
 pacman::p_load(
-  dplyr, 
-  modelsummary, 
-  tinytable, 
-  pandoc
+  dplyr
 )
 
 ## Load ATUS Data
 ## load("/Users/chris/Dropbox/Chris/Forensic Economics/data/ATUS 2003-2024/atus.rda")
-setwd("/home/rstudio/atus")
 load("Data/atus.rda")
-
-reg_table_path <- "RegressionTables/"
 
 ## =============================================================================
 ## PAPER PARAMETERS & TABLES
@@ -37,9 +33,9 @@ regression_spec <- function(dt, demographic){
   head(dt)
   
   if (grepl("with children", demographic)) {
-    fit   <- glm(hours ~ age + I(age^2) + work_and_studies_hours + has_pet + homeowner + spouse_status + n_child + youngest, data = dt, weights = dt$weight, family = quasipoisson("log"))
+    fit   <- glm(hours ~ age + I(age^2) + work_and_studies_hours + has_pet + homeowner + spouse_status + status + n_child + youngest, data = dt, weights = dt$weight, family = quasipoisson("log"))
   } else {
-    fit   <- glm(hours ~ age + I(age^2) + work_and_studies_hours + has_pet + homeowner + spouse_status, data = dt, weights = dt$weight, family = quasipoisson("log"))
+    fit   <- glm(hours ~ age + I(age^2) + work_and_studies_hours + has_pet + homeowner + spouse_status + status, data = dt, weights = dt$weight, family = quasipoisson("log"))
   }
   
   ## Extract Tweedie variance parameters - phi and p [Var(Hours|mu) = phi * mu^p]
@@ -49,8 +45,6 @@ regression_spec <- function(dt, demographic){
   r_mu    <- rank(mu, ties.method = "first")
   n_bins  <- min(100, length(r_mu))
   g       <- cut(r_mu, breaks = quantile(r_mu, probs = seq(0, 1, length.out = n_bins + 1)), include.lowest = TRUE)
-  #mu      <- fitted(fit)
-  #g       <- cut( rank(mu, ties.method = "first"), breaks = quantile(rank(mu), probs = seq(0,1, length.out = 101)), include.lowest = TRUE)
   mb      <- tapply(mu, g, mean)
   vb      <- tapply((dt$hours - mu)^2, g, mean)
   ok      <- is.finite(mb) & is.finite(vb) & vb > 0 & mb > 0
@@ -63,11 +57,9 @@ regression_spec <- function(dt, demographic){
   return(fit)
 }
 
-## Generate regression/variance/corr tables given demographic subset
-generate_tables_by_demographics <- function(demographic) {
+## Estimate the models (one per time-use category) for a demographic subset
+estimate_by_demographic <- function(demographic) {
 
-  dir.create(reg_table_path)
-  
   atus_by_demographics <- list(
     "male - no children"     = filter(atus, sex == "male" & n_child == 0),
     "female - no children"   = filter(atus, sex == "female" & n_child == 0),
@@ -89,8 +81,6 @@ generate_tables_by_demographics <- function(demographic) {
     categories <- c(unique(atus$category), "Total")
   }
   
-  cats <- setdiff(categories, "Total")
-  
   ## Perform Regressions across different categories
   fitK <- lapply(categories, function(ctg) {
     ## filter out the different time use categories
@@ -107,54 +97,12 @@ generate_tables_by_demographics <- function(demographic) {
     lapply(regression_spec, demographic = demographic) |>
     setNames(categories)
   
-  ## save into docx table
-  modelsummary(
-    fitK, 
-    stars = TRUE, 
-    fmt=5, 
-    output=paste0(reg_table_path, demographic, " A regression", ".docx"), 
-    title = paste("Demographics:" , demographic), overwrite = T)
-  
-  ## Extract Coefficients           [to be included in paper]
-  Betas <- t(sapply(fitK, coef))
-  
-  ## Extract Variance function parameters     [to be included in paper]
-  Vars  <- data.frame(
-    category = categories,
-    phi      = sapply(fitK, `[[`, "phi"),
-    p        = sapply(fitK, `[[`, "p"),
-    row.names = NULL
-  )
-  
-  ## variance table
-  tt(Vars, caption = paste0("Variance parameter estimates for ", demographic)) |> 
-    save_tt(paste0(reg_table_path, demographic, " B variance", ".docx"), overwrite = T)
-  
-  ## Extract Pearson-residual correlation matrix (categories only; align by hhid)  [to be included in paper]
-  ord <- fitK[[categories[1]]]$hid
-  PR  <- sapply(cats, function(ctg) fitK[[ctg]]$pr[match(ord, fitK[[ctg]]$hid)])
-  if (anyNA(PR)) stop("Missing values found in residual matrix")
-  Rcorr <- cor(PR)
-  
-  ## correlation table
-  tt(as.data.frame(Rcorr), caption = paste0("Pearson-residual correlation matrix for ", demographic)) |>
-    save_tt(paste0(reg_table_path, demographic, " C correlation", ".docx"), overwrite = T)
-  
   return(fitK)
   
 }
 
 ## apply above function to all demographics categories
-fitRegression <- sapply(demographics, generate_tables_by_demographics)
+fitRegression <- sapply(demographics, estimate_by_demographic, simplify = FALSE)
 
+dir.create("Regression", showWarnings = FALSE)
 saveRDS(fitRegression, file = "Regression/qp_regressions.rds")
-
-output_file <- paste0(reg_table_path, "combined_output.docx")
-
-doc_files <- list.files(path = reg_table_path, pattern = "^[^~].*\\.docx$", full.names = TRUE)
-doc_files <- sort(doc_files)
-doc_files <- normalizePath(doc_files[doc_files != output_file], winslash = "/", mustWork = FALSE)
-
-## concatenate the documents into a combined_output
-system2("pandoc", args = c(shQuote(doc_files), "-o", output_file))
-
