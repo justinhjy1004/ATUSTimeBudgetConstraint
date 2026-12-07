@@ -12,14 +12,14 @@ Run in this order. Each script writes its outputs to the folder shown.
 | **Data** | `download_files.sh`: downloads the ATUS 2003-2024 respondent, roster, activity and ATUS-CPS files | `Data/` |
 | | `00_clean_ATUS.R`: weekly hours per respondent and category, plus covariates | `Data/atus.rda` |
 | **Estimation** | `01a_estimation_ATUS.R`: quasi-Poisson models (log link) per category and sex x children subsample, with variance parameters and Pearson residuals | `Regression/qp_regressions.rds` |
-| | `01b_regression_tables_tex.R`: regression, variance and residual-correlation tables (no re-estimation) | `RegressionTables/` (`.tex` + `regression_tables.pdf`) |
-| **Descriptives** | `02_atus_summary_stats.R`: covariate and hours tables, figures by age, status and year | `SummaryStats/` (`.tex`, `.pdf` figures, `summary_stats.pdf`) |
+| | `01b_regression_tables_tex.R`: regression, variance and residual-correlation tables (no re-estimation) | `RegressionTables/` (`.tex`), `Output/regression_tables.pdf` |
+| **Descriptives** | `02_atus_summary_stats.R`: covariate and hours tables, figures by age, status and year | `SummaryStats/` (`.tex`, `.pdf` figures), `Output/summary_stats.pdf` |
 | **DVD benchmark** | `04a_dvd_extract_tables.R`: extracts the 385 demographic tables and the activity codes from `DataDictionary/DVD2023.pdf` | `Data/dvd_tables.csv`, `Data/dvd_activity_codes.csv` |
 | | `04b_dvd_estimates_comparison.R`: DVD vs. raw means and model predictions, per DVD table | `Regression/dvd_comparison/*.csv` |
-| | `04c_dvd_comparison_tex.R`: report on what was done and the results | `Regression/dvd_comparison/` (`.tex`, `.pdf` figures, `dvd_comparison.pdf`) |
+| | `04c_dvd_comparison_tex.R`: report on what was done and the results | `Regression/dvd_comparison/` (`.tex`, `.pdf` figures), `Output/dvd_comparison.pdf` |
 | **Shared** | `util/tex_helpers.R`: booktabs tables, 3 significant figures, `pdflatex` | |
 
-Requirements: R with `pacman` (installs the rest), `pdftotext` (poppler-utils) for `04a`, and `pdflatex` (TeX Live) for the PDFs.
+Requirements: R with `pacman` (installs the rest), `pdftotext` (poppler-utils) for `04a`, and `pdflatex` (TeX Live) for the PDFs, which are all collected in `Output/`.
 
 ## Data definitions
 
@@ -42,6 +42,6 @@ Not in any of our categories, as in the DVD: care travel (`180381`, `180382`, `1
 
 ## DVD comparison (`04a`-`04c`)
 
-For each DVD table we assign ATUS respondents (2003-2023) to the same demographic cell and compare the DVD weekly hours with (i) our raw weighted mean, (ii) the mean of the respondents' model predictions (`y_reg`, the main estimate) and (iii) the prediction at the DVD-reported cell averages (`y_plugin`). The cell rules reproduce the DVD respondent counts within 1% for all 385 tables. *Married* includes unmarried partners; own labor-force status and age come from the **CPS** interview (`PEMLR`, `PRFTLF`, `PENLFACT`, `PRTAGE`); household size is `HRNUMHOU`; children are `TRCHILDNUM` / `TRYHHCHILD`. These rules only select respondents; the model always uses its own covariates. Method, tables and figures: `Regression/dvd_comparison/dvd_comparison.pdf`.
+For each DVD table we assign ATUS respondents (2003-2023) to the same demographic cell and compare the DVD weekly hours with (i) our raw weighted mean, (ii) the mean of the respondents' model predictions (`y_reg`, the main estimate) and (iii) the prediction at the DVD-reported cell averages (`y_plugin`). The cell rules reproduce the DVD respondent counts within 1% for all 385 tables. *Married* includes unmarried partners; own labor-force status and age come from the **CPS** interview (`PEMLR`, `PRFTLF`, `PENLFACT`, `PRTAGE`); household size is `HRNUMHOU`; children are `TRCHILDNUM` / `TRYHHCHILD`. These rules only select respondents; the model always uses its own covariates. Method, tables and figures: `Output/dvd_comparison.pdf`.
 
 I think it makes sense for me to add (1) and (2).

@@ -8,7 +8,7 @@
 ##   <demographic>_A_regression.tex, _B_variance.tex, _C_correlation.tex
 ##     table environments, ready for \input{} (needs \usepackage{booktabs})
 ##   regression_tables.tex   a document that \input{}s all of them
-##   regression_tables.pdf   compiled with pdflatex (if installed)
+##   regression_tables.pdf   compiled with pdflatex (if installed), written to Output/
 ## ============================================================================
 
 if (!require("pacman")) install.packages("pacman")

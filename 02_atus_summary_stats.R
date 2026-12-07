@@ -10,7 +10,7 @@
 ##   fig_hours_by_age.pdf        mean weekly hours by age and sex
 ##   fig_hours_by_status.pdf     mean weekly hours by labor-force status and sex
 ##   fig_hours_by_year.pdf       mean weekly hours by survey year and sex
-##   summary_stats.tex / .pdf    document with all of the above (pdflatex)
+##   summary_stats.tex           document with all of the above (PDF compiled to Output/)
 ##
 ## All statistics use the ATUS final weights (`weight`); N is unweighted.
 ## Hours are weekly (daily diary minutes x 7 / 60).

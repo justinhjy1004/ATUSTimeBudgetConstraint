@@ -62,12 +62,16 @@ tex_table <- function(body, header, caption, label, align, notes = NULL,
 }
 
 ## compile <dir>/<file> with pdflatex, run from inside <dir> so that relative
-## \input{} / \includegraphics{} paths work
-compile_pdf <- function(dir, file) {
+## \input{} / \includegraphics{} paths work; the compiled PDF is then moved to
+## <out_dir> (default Output/, relative to the working directory of the caller)
+compile_pdf <- function(dir, file, out_dir = "Output/") {
   if (!nzchar(Sys.which("pdflatex"))) {
     warning("pdflatex not found: wrote the .tex files only")
     return(invisible(FALSE))
   }
+  dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
+  out_dir <- normalizePath(out_dir)
+  pdf <- sub("\\.tex$", ".pdf", file)
   old_wd <- setwd(dir)
   on.exit(setwd(old_wd))
   ## two passes so that \ref{} cross-references resolve
@@ -77,6 +81,11 @@ compile_pdf <- function(dir, file) {
   }
   unlink(sub("\\.tex$", ".aux", file))
   if (status != 0) stop("pdflatex failed; see ", dir, sub("\\.tex$", ".log", file))
-  cat("Wrote", paste0(dir, sub("\\.tex$", ".pdf", file)), "\n")
+  dest <- file.path(out_dir, pdf)
+  if (!file.rename(pdf, dest)) {
+    file.copy(pdf, dest, overwrite = TRUE)
+    unlink(pdf)
+  }
+  cat("Wrote", dest, "\n")
   invisible(TRUE)
 }

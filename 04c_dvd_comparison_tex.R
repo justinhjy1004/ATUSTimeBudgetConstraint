@@ -11,7 +11,7 @@
 ##   fig_reg_vs_dvd.pdf         y_reg vs. y_dvd, one point per DVD table
 ##   fig_all_estimates.pdf      raw mean, y_reg and y_plugin vs. y_dvd
 ##   fig_error_by_status.pdf    distribution of y_reg - y_dvd by status
-##   dvd_comparison.tex / .pdf  report: what was done + all of the above
+##   dvd_comparison.tex         report: what was done + all of the above (PDF compiled to Output/)
 ## ============================================================================
 
 if (!require("pacman")) install.packages("pacman")
